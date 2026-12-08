@@ -1,29 +1,17 @@
 #include "kernel_utils.h"
+#include "matmul_backend.h"
+
+#include <assert.h>
 #include <immintrin.h>
 #include <stdbool.h>
 #include <stdint.h>
 
-#define MR 16
-#define NR 6
-
-#ifndef NTHREADS
-#define NTHREADS 8
-#endif
-
-// #define MC MR * NTHREADS * 2  // 640
-// #define NC NR * NTHREADS * 20 // 2400
-// #define KC 500
-#define NC 5000
-#define MC 256
-#define KC 512
-
-#define min(x, y) ((x) < (y)) ? (x) : (y)
-#define round_up(x, n) (((x) + (n) - 1) / (n) * (n))
-
-static float blockA_packed[round_up(MC, MR) * KC] __attribute__((aligned(64)));
+static float blockA_packed[round_up(MC, MR) * KC]
+    __attribute__((aligned(MEMALIGN)));
 #pragma omp threadprivate(blockA_packed)
 
-static float blockB_packed[round_up(NC, NR) * KC] __attribute__((aligned(64)));
+static float blockB_packed[round_up(NC, NR) * KC]
+    __attribute__((aligned(MEMALIGN)));
 
 // static int8_t mask[32] __attribute__((aligned(64))) = {
 //     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -94,3 +82,17 @@ void matmul_openmp(float *A, float *B, float *C, int M, int N, int K) {
     }
   }
 }
+
+void matmul_openmp_run(const Matrix *A, const Matrix *B, Matrix *C) {
+
+  assert(A->col == B->row);
+  int M = A->row;
+  int K = A->col;
+  int N = B->col;
+  matmul_openmp(A->data, B->data, C->data, M, N, K);
+}
+
+const MatmulBackend MATMUL_BACKEND_OPENMP = {.name = "openmp",
+                                             .initialize = NULL,
+                                             .run = matmul_openmp_run,
+                                             .cleanup = NULL};

@@ -1,27 +1,14 @@
 #include "matmul_lockfree.h"
 #include "kernel_utils.h"
+#include "matmul_backend.h"
 #include "utils.h"
 
+#include <assert.h>
 #include <immintrin.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdlib.h>
-
-#define MR 16
-#define NR 6
-
-#ifndef NTHREADS
-#define NTHREADS 8
-#endif
-
-#define NC 5000
-#define MC 256
-#define KC 512
-
-#define min(x, y) ((x) < (y) ? (x) : (y))
-#define ceil_div(x, n) (((x) + (n) - 1) / (n))
-#define round_up(x, n) (((x) + (n) - 1) / (n) * (n))
 
 struct threadpool {
   atomic_bool stop;
@@ -510,3 +497,18 @@ void matmul_lockfree(float *A, float *B, float *C, int M, int N, int K) {
 
   threadpool_destroy(tpool);
 }
+
+void matmul_lockfree_run(const Matrix *A, const Matrix *B, Matrix *C) {
+
+  assert(A->col == B->row);
+  int M = A->row;
+  int K = A->col;
+  int N = B->col;
+
+  matmul_lockfree(A->data, B->data, C->data, M, N, K);
+}
+
+const MatmulBackend MATMUL_BACKEND_LOCKFREE = {.name = "lockfree",
+                                               .initialize = NULL,
+                                               .run = matmul_lockfree_run,
+                                               .cleanup = NULL};

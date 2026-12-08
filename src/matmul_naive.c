@@ -1,6 +1,7 @@
-#ifndef NTHREADS
-#define NHHREADS 8
-#endif
+#include "matmul_backend.h"
+
+#include <assert.h>
+#include <stdlib.h>
 
 void matmul_naive(float *A, float *B, float *C, int m, int n, int k) {
 #pragma omp parallel for collapse(2) num_threads(NTHREADS)
@@ -14,3 +15,18 @@ void matmul_naive(float *A, float *B, float *C, int m, int n, int k) {
     }
   }
 }
+
+void matmul_naive_run(const Matrix *A, const Matrix *B, Matrix *C) {
+
+  assert(A->col == B->row);
+  int M = A->row;
+  int K = A->col;
+  int N = B->col;
+
+  matmul_naive(A->data, B->data, C->data, M, N, K);
+}
+
+const MatmulBackend MATMUL_BACKEND_NAIVE = {.name = "naive",
+                                            .initialize = NULL,
+                                            .run = matmul_naive_run,
+                                            .cleanup = NULL};

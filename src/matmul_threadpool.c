@@ -1,32 +1,17 @@
 #include "kernel_utils.h"
+#include "matmul_backend.h"
 #include "threadpool.c"
+
+#include <assert.h>
 #include <immintrin.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <time.h>
 
-#define MR 16
-#define NR 6
-
-#ifndef NTHREADS
-#define NTHREADS 8
-#endif
-
-// #define MC MR * NTHREADS * 2  // 640
-// #define NC NR * NTHREADS * 20 // 2400
-// #define KC 500
-
-#define NC 5000
-#define MC 256
-#define KC 512
-
-#define min(x, y) ((x) < (y) ? (x) : (y))
-#define ceil(x, n) (((x) + (n) - 1) / (n))
-#define round_up(x, n) (((x) + (n) - 1) / (n) * (n))
-
 // static float blockA_packed[MC * KC] __attribute__((aligned(64)));
-static float blockB_packed[round_up(NC, NR) * KC] __attribute__((aligned(64)));
+static float blockB_packed[round_up(NC, NR) * KC]
+    __attribute__((aligned(MEMALIGN)));
 
 struct ThreadArgs {
   float *A;
@@ -87,7 +72,7 @@ static void pack_blockA(float *A, float *blockA_packed, int mc, int kc, int M) {
 
 static void matmul_worker(void *thread_args) {
 
-  float blockA_packed[round_up(MC, MR) * KC] __attribute__((aligned(64)));
+  float blockA_packed[round_up(MC, MR) * KC] __attribute__((aligned(MEMALIGN)));
 
   struct ThreadArgs *args = (struct ThreadArgs *)thread_args;
   float *A = args->A;
@@ -146,7 +131,7 @@ void matmul_threadpool(float *A, float *B, float *C, int M, int N, int K) {
       int kc = min(KC, K - p);
       pack_blockB(&B[j * K + p], blockB_packed, nc, kc, K);
 
-      int n_works = ceil(M, MC);
+      int n_works = ceil_div(M, MC);
       for (size_t work = 0; work < n_works; ++work) {
         struct ThreadArgs *args = malloc(sizeof(struct ThreadArgs));
         *args = base_args;
@@ -165,3 +150,18 @@ void matmul_threadpool(float *A, float *B, float *C, int M, int N, int K) {
   }
   threadpool_destroy(threadpool);
 }
+
+void matmul_threadpool_run(const Matrix *A, const Matrix *B, Matrix *C) {
+  assert(A->col == B->row);
+
+  int M = A->row;
+  int K = A->col;
+  int N = B->col;
+
+  matmul_threadpool(A->data, B->data, C->data, M, N, K);
+}
+
+const MatmulBackend MATMUL_BACKEND_THREADPOOL = {.name = "threadpool",
+                                                 .initialize = NULL,
+                                                 .run = matmul_threadpool_run,
+                                                 .cleanup = NULL};

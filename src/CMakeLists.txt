@@ -1,37 +1,39 @@
+set(TARGET matmul)
+
 if((NOT DEFINED NTHREADS) OR (NTHREADS STREQUAL ""))
-    # message(FATAL_ERROR "Please specify -DNTHREADS=<number>")
-    message(STATUS "Default number of threads set to 8")
-    set(NTHREADS 8)
+  message(STATUS "Default number of threads set to 8")
+  set(NTHREADS 8)
 endif()
 
-# add_library(matmul_threadpool threadpool.c matmul_threadpool.c)
-# target_include_directories(matmul_threadpool PUBLIC "${PROJECT_SOURCE_DIR}/src")
-# target_link_libraries(matmul_threadpool PRIVATE matmul_compile_flags)
-# target_compile_definitions(matmul_threadpool PRIVATE NTHREADS=${NTHREADS})
-#
-# add_library(matmul_openmp matmul_openmp.c)
-# target_include_directories(matmul_openmp PUBLIC "${PROJECT_SOURCE_DIR}/src")
-# target_link_libraries(
-#     matmul_openmp
-#     PRIVATE matmul_compile_flags OpenMP::OpenMP_C
-# )
-# target_compile_definitions(matmul_openmp PRIVATE NTHREADS=${NTHREADS})
+add_subdirectory(core)
+add_subdirectory(common)
 
-add_library(
-    matmul
-    matmul_openmp.c
-    matmul_naive.c
-    matmul_threadpool.c
-    matmul_lockfree.c
-    threadpool.c
-    kernel_utils.c
-    utils.c
-)
-target_include_directories(matmul PUBLIC "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(matmul PRIVATE matmul_compile_flags OpenMP::OpenMP_C)
-target_compile_definitions(matmul PRIVATE NTHREADS=${NTHREADS})
+add_library(${TARGET} 
+  matmul_backend.c 
+  matmul_openmp.c 
+  matmul_naive.c
+  matmul_threadpool.c 
+  matmul_lockfree.c 
+  matmul_openblas.c)
 
-# add_library(matmul_lockfree matmul_lockfree.c kernel_utils.c)
-# target_include_directories(matmul_lockfree PUBLIC "${PROJECT_SOURCE_DIR}/src")
-# target_link_libraries(matmul_lockfree PRIVATE matmul_compile_flags)
-# target_compile_definitions(matmul_lockfree PRIVATE NTHREADS=${NTHREADS})
+target_include_directories(
+  ${TARGET}
+  PUBLIC 
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+  PRIVATE 
+    ${PROJECT_SOURCE_DIR}/src/core 
+    ${PROJECT_SOURCE_DIR}/src/common
+    ${PROJECT_SOURCE_DIR}/src/kernels)
+
+target_link_libraries(
+  ${TARGET} 
+  PUBLIC 
+  kernel_core 
+  kernel_common 
+  matmul_compile_flags
+  OpenMP::OpenMP_C 
+  OpenBLAS::OpenBLAS)
+
+target_compile_definitions(${TARGET} PRIVATE NTHREADS=${NTHREADS})
+
